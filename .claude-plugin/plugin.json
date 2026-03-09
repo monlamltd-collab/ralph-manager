@@ -1,0 +1,5 @@
+{
+  "name": "agent-office",
+  "version": "1.0.0",
+  "description": "Visualise and manage your Claude Code session as animated stick figures in a virtual office. Browser dashboard at localhost:3847."
+}

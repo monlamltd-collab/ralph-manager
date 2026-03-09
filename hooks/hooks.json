@@ -1,0 +1,61 @@
+{
+  "hooks": [
+    {
+      "event": "SessionStart",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/start-server.sh\"",
+      "timeout": 10000
+    },
+    {
+      "event": "PreToolUse",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/check-control.sh\"",
+      "matcher": "*",
+      "timeout": 3000
+    },
+    {
+      "event": "PostToolUse",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/emit-event.sh\"",
+      "matcher": "*",
+      "timeout": 3000
+    },
+    {
+      "event": "PostToolUseFailure",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/emit-event.sh\"",
+      "matcher": "*",
+      "timeout": 3000
+    },
+    {
+      "event": "Stop",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/emit-event.sh\"",
+      "timeout": 3000
+    },
+    {
+      "event": "SubagentStop",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/emit-event.sh\"",
+      "timeout": 3000
+    },
+    {
+      "event": "UserPromptSubmit",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/emit-event.sh\"",
+      "timeout": 3000
+    },
+    {
+      "event": "PreCompact",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/emit-event.sh\"",
+      "timeout": 3000
+    },
+    {
+      "event": "SessionEnd",
+      "type": "command",
+      "command": "bash \"$(dirname \"$CLAUDE_HOOK_FILE\")/../scripts/emit-event.sh\"",
+      "timeout": 3000
+    }
+  ]
+}

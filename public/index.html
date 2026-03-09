@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent Office</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  background: #0f0f1a;
+  color: #e0e0e0;
+  font-family: 'JetBrains Mono', monospace;
+  overflow-x: hidden;
+}
+#root { min-height: 100vh; }
+
+/* --- Layout --- */
+.app { display: flex; flex-direction: column; min-height: 100vh; }
+.header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 24px;
+  background: linear-gradient(135deg, #1a1a2e, #16213e);
+  border-bottom: 1px solid #2a2a4a;
+}
+.header h1 { font-size: 18px; font-weight: 700; }
+.header h1 span { color: #4ade80; }
+.header .status-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;
+}
+.header .status-pill.idle { background: #1a2e1a; color: #4ade80; }
+.header .status-pill.blocking { background: #2e1a1a; color: #f87171; animation: pulse 1.5s infinite; }
+.header .status-pill.releasing { background: #2e2a1a; color: #fbbf24; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+/* Reconnect overlay */
+.reconnect-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  background: rgba(15,15,26,0.9);
+  display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 16px;
+}
+.reconnect-overlay .spinner {
+  width: 40px; height: 40px; border: 3px solid #2a2a4a;
+  border-top-color: #4ade80; border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Session bar */
+.session-bar {
+  display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 24px;
+  background: #12121f; border-bottom: 1px solid #2a2a4a;
+  font-size: 12px;
+}
+.session-bar .stat { display: flex; align-items: center; gap: 4px; }
+.session-bar .stat .label { color: #6b7c8d; }
+.session-bar .stat .value { color: #e0e0e0; font-weight: 500; }
+.session-bar .stat.cost .value { color: #fbbf24; }
+.session-bar .ralph-indicator {
+  margin-left: auto; font-weight: 700; font-size: 13px;
+  padding: 2px 10px; border-radius: 4px;
+}
+.session-bar .ralph-indicator.idle { color: #4ade80; background: #1a2e1a; }
+.session-bar .ralph-indicator.blocking { color: #f87171; background: #2e1a1a; animation: pulse 1.5s infinite; }
+.session-bar .ralph-indicator.releasing { color: #fbbf24; background: #2e2a1a; }
+
+/* SVG Office */
+.office-container {
+  position: relative; width: 100%;
+  background: #0a0a15;
+  border-bottom: 1px solid #2a2a4a;
+}
+.office-svg { width: 100%; height: 420px; display: block; }
+
+/* Panels */
+.panels { padding: 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+
+/* Agent Cards */
+.agent-cards { display: flex; flex-wrap: wrap; gap: 12px; }
+.agent-card {
+  background: #1a1a2e; border: 1px solid #2a2a4a; border-radius: 8px;
+  padding: 12px 16px; min-width: 220px; flex: 1;
+}
+.agent-card .agent-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.agent-card .agent-dot {
+  width: 10px; height: 10px; border-radius: 50%;
+}
+.agent-card .agent-dot.active { background: #4ade80; }
+.agent-card .agent-dot.paused { background: #fbbf24; }
+.agent-card .agent-dot.killed { background: #f87171; }
+.agent-card .agent-dot.departed { background: #6b7c8d; }
+.agent-card .agent-name { font-weight: 700; font-size: 14px; }
+.agent-card .agent-role { color: #6b7c8d; font-size: 11px; }
+.agent-card .agent-activity { font-size: 12px; color: #a0a0c0; margin-bottom: 8px; }
+.agent-card .agent-controls { display: flex; gap: 6px; }
+.agent-card .agent-controls button {
+  font-family: inherit; font-size: 11px; padding: 4px 10px;
+  border: 1px solid #3a3a5a; border-radius: 4px;
+  background: #2a2a3e; color: #e0e0e0; cursor: pointer;
+  transition: all 0.15s;
+}
+.agent-card .agent-controls button:hover { background: #3a3a5a; }
+.agent-card .agent-controls button.kill { border-color: #7f1d1d; color: #f87171; }
+.agent-card .agent-controls button.kill:hover { background: #7f1d1d; color: #fff; }
+
+/* Spawn card */
+.spawn-card {
+  background: #1a1a2e; border: 1px dashed #3a3a5a; border-radius: 8px;
+  padding: 12px 16px; min-width: 220px; flex: 1;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.spawn-card input {
+  font-family: inherit; font-size: 12px; padding: 6px 10px;
+  background: #12121f; border: 1px solid #3a3a5a; border-radius: 4px;
+  color: #e0e0e0; outline: none;
+}
+.spawn-card input:focus { border-color: #4ade80; }
+.spawn-card button {
+  font-family: inherit; font-size: 12px; padding: 6px 12px;
+  background: #1a3a2a; border: 1px solid #2a5a3a; border-radius: 4px;
+  color: #4ade80; cursor: pointer; font-weight: 500;
+}
+.spawn-card button:hover { background: #2a5a3a; }
+
+/* Collapsible panels */
+.panel {
+  background: #1a1a2e; border: 1px solid #2a2a4a; border-radius: 8px;
+  overflow: hidden;
+}
+.panel summary {
+  padding: 10px 16px; cursor: pointer; font-size: 13px;
+  font-weight: 600; color: #a0a0c0; list-style: none;
+  display: flex; align-items: center; gap: 8px;
+  user-select: none;
+}
+.panel summary::-webkit-details-marker { display: none; }
+.panel summary::before { content: '\25B6'; font-size: 10px; transition: transform 0.2s; }
+.panel[open] summary::before { transform: rotate(90deg); }
+.panel .panel-body { padding: 0 16px 12px; }
+
+/* Skills */
+.skill-cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.skill-card {
+  background: #12121f; border: 1px solid #2a2a4a; border-radius: 6px;
+  padding: 8px 12px; font-size: 12px;
+  display: flex; align-items: center; gap: 8px;
+}
+.skill-card .active-dot { width: 6px; height: 6px; border-radius: 50%; background: #4ade80; }
+.skill-card .inactive-dot { width: 6px; height: 6px; border-radius: 50%; background: #3a3a5a; }
+.skill-card button {
+  font-family: inherit; font-size: 10px; padding: 2px 6px;
+  background: #2a2a3e; border: 1px solid #3a3a5a; border-radius: 3px;
+  color: #a0a0c0; cursor: pointer;
+}
+
+/* Hooks */
+.hook-list { font-size: 12px; }
+.hook-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 4px 0; border-bottom: 1px solid #1a1a2e;
+}
+.hook-row .event { color: #818cf8; min-width: 140px; }
+.hook-row .matcher { color: #6b7c8d; min-width: 60px; }
+.hook-row .async-badge {
+  font-size: 10px; padding: 1px 6px; border-radius: 3px;
+  background: #1a2e1a; color: #4ade80;
+}
+.hook-row .sync-badge {
+  font-size: 10px; padding: 1px 6px; border-radius: 3px;
+  background: #2e2a1a; color: #fbbf24;
+}
+.hook-row .fire-count { color: #f87171; font-weight: 700; min-width: 30px; text-align: right; }
+
+/* History */
+.history-list { max-height: 300px; overflow-y: auto; }
+.history-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 6px 0; border-bottom: 1px solid #1a1a2e;
+  font-size: 12px; cursor: pointer;
+}
+.history-item:hover { background: #12121f; }
+.history-item .date { color: #6b7c8d; min-width: 100px; }
+.history-item .project { color: #818cf8; min-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.history-item .msgs { color: #a0a0c0; min-width: 60px; }
+.history-item .cost { color: #fbbf24; }
+
+/* Replay controls */
+.replay-bar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px 16px; background: #12121f; border-radius: 6px; margin-bottom: 8px;
+}
+.replay-bar button {
+  font-family: inherit; font-size: 11px; padding: 4px 10px;
+  background: #2a2a3e; border: 1px solid #3a3a5a; border-radius: 4px;
+  color: #e0e0e0; cursor: pointer;
+}
+.replay-bar button.active { background: #1a3a2a; border-color: #4ade80; color: #4ade80; }
+.replay-bar input[type="range"] { flex: 1; accent-color: #4ade80; }
+
+/* Activity Log */
+.activity-log {
+  background: #0a0a15; border: 1px solid #2a2a4a; border-radius: 8px;
+  padding: 12px; max-height: 250px; overflow-y: auto;
+  font-size: 11px; line-height: 1.6;
+}
+.activity-log .log-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.activity-log .ts { color: #4a4a6a; }
+.activity-log .agent-label { font-weight: 700; }
+.activity-log .desc { color: #a0a0c0; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #0f0f1a; }
+::-webkit-scrollbar-thumb { background: #2a2a4a; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3a5a; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel">
+const { useState, useEffect, useRef, useCallback } = React;
+
+// --- Agent accent colours ---
+const ACCENT_COLOURS = [
+  '#4ade80', '#818cf8', '#f472b6', '#38bdf8', '#fbbf24',
+  '#a78bfa', '#34d399', '#fb923c', '#e879f9', '#22d3ee'
+];
+
+// --- Activity positions in the office SVG ---
+const POSITIONS = {
+  coding:      { x: 120, y: 180, label: 'Desks' },
+  researching: { x: 350, y: 140, label: 'Filing Cabinet' },
+  building:    { x: 580, y: 180, label: 'Terminal' },
+  debugging:   { x: 250, y: 280, label: 'Debug Zone' },
+  planning:    { x: 450, y: 280, label: 'Meeting Circle' },
+  delegating:  { x: 300, y: 200, label: 'Dispatch' },
+  idle:        { x: 700, y: 300, label: 'Break Room' },
+};
+
+const RALPH_POS = { x: 50, y: 240 };
+
+const RALPH_SPEECHES = {
+  IDLE: ['quiet day...', 'zzz...', '*yawn*', 'any biscuits?'],
+  BLOCKING: ['nobody leaves', 'not done yet', 'back to work', 'I said NO', 'nuh uh', 'sit DOWN'],
+  RELEASING: ['off you go', 'well done', 'pub?', 'finally!', 'freedom!']
+};
+
+// --- Stick Figure SVG Component ---
+function StickFigure({ x, y, colour, name, role, activity, speech, isRalph }) {
+  const figureScale = isRalph ? 1.3 : 1;
+  const headR = isRalph ? 16 : 12;
+
+  // Eyes based on activity
+  let leftEye, rightEye;
+  if (activity === 'debugging') {
+    leftEye = rightEye = 'O'; // alarmed
+  } else if (activity === 'coding' || activity === 'building') {
+    leftEye = rightEye = '-'; // focused
+  } else if (activity === 'idle') {
+    leftEye = rightEye = 'u'; // sleepy
+  } else {
+    leftEye = rightEye = '.'; // normal
+  }
+
+  // Arm positions
+  let leftArm, rightArm;
+  if (isRalph && activity === 'BLOCKING') {
+    // Arms crossed
+    leftArm = <line x1={x-8} y1={y+20} x2={x+10} y2={y+35} stroke={colour} strokeWidth="2"/>;
+    rightArm = <line x1={x+8} y1={y+20} x2={x-10} y2={y+35} stroke={colour} strokeWidth="2"/>;
+  } else if (isRalph && activity === 'RELEASING') {
+    // Tipping hat
+    leftArm = <line x1={x-8} y1={y+20} x2={x-20} y2={y+40} stroke={colour} strokeWidth="2"/>;
+    rightArm = <line x1={x+8} y1={y+20} x2={x+5} y2={y-5} stroke={colour} strokeWidth="2"/>;
+  } else if (activity === 'coding') {
+    // Forward arms (typing)
+    leftArm = <line x1={x-8} y1={y+20} x2={x-18} y2={y+32} stroke={colour} strokeWidth="2"/>;
+    rightArm = <line x1={x+8} y1={y+20} x2={x+18} y2={y+32} stroke={colour} strokeWidth="2"/>;
+  } else if (activity === 'debugging') {
+    // Hands on head
+    leftArm = <line x1={x-8} y1={y+20} x2={x-10} y2={y-2} stroke={colour} strokeWidth="2"/>;
+    rightArm = <line x1={x+8} y1={y+20} x2={x+10} y2={y-2} stroke={colour} strokeWidth="2"/>;
+  } else if (activity === 'planning') {
+    // Hands together
+    leftArm = <line x1={x-8} y1={y+20} x2={x} y2={y+32} stroke={colour} strokeWidth="2"/>;
+    rightArm = <line x1={x+8} y1={y+20} x2={x} y2={y+32} stroke={colour} strokeWidth="2"/>;
+  } else {
+    // Relaxed
+    leftArm = <line x1={x-8} y1={y+20} x2={x-18} y2={y+40} stroke={colour} strokeWidth="2"/>;
+    rightArm = <line x1={x+8} y1={y+20} x2={x+18} y2={y+40} stroke={colour} strokeWidth="2"/>;
+  }
+
+  return (
+    <g style={{ transition: 'transform 0.8s ease-in-out' }}>
+      {/* Head */}
+      <circle cx={x} cy={y} r={headR} fill="none" stroke={colour} strokeWidth="2"/>
+
+      {/* Security hat for Ralph */}
+      {isRalph && (
+        <g>
+          <rect x={x-14} y={y-headR-6} width="28" height="8" rx="3" fill={colour} opacity="0.8"/>
+          <rect x={x-10} y={y-headR-10} width="20" height="6" rx="2" fill={colour} opacity="0.6"/>
+        </g>
+      )}
+
+      {/* Eyes */}
+      <text x={x-5} y={y+2} fontSize="8" fill={colour} textAnchor="middle">{leftEye}</text>
+      <text x={x+5} y={y+2} fontSize="8" fill={colour} textAnchor="middle">{rightEye}</text>
+
+      {/* Body */}
+      <line x1={x} y1={y+headR} x2={x} y2={y+45} stroke={colour} strokeWidth="2"/>
+
+      {/* Arms */}
+      {leftArm}
+      {rightArm}
+
+      {/* Legs */}
+      <line x1={x} y1={y+45} x2={x-12} y2={y+65} stroke={colour} strokeWidth="2"/>
+      <line x1={x} y1={y+45} x2={x+12} y2={y+65} stroke={colour} strokeWidth="2"/>
+
+      {/* Name label */}
+      <text x={x} y={y+80} fontSize="10" fill={colour} textAnchor="middle" fontWeight="700">
+        {name}
+      </text>
+      {role && (
+        <text x={x} y={y+92} fontSize="8" fill="#6b7c8d" textAnchor="middle">
+          {role}
+        </text>
+      )}
+
+      {/* Coffee bubble for idle */}
+      {activity === 'idle' && !isRalph && (
+        <g>
+          <text x={x+16} y={y-8} fontSize="14">&#9749;</text>
+        </g>
+      )}
+
+      {/* Speech bubble */}
+      {speech && (
+        <g>
+          <rect x={x+18} y={y-30} width={speech.length * 7 + 16} height="22"
+                rx="6" fill="#1a1a2e" stroke={colour} strokeWidth="1" opacity="0.9"/>
+          <text x={x+26} y={y-15} fontSize="10" fill="#e0e0e0">{speech}</text>
+        </g>
+      )}
+
+      {/* Clipboard for Ralph */}
+      {isRalph && (
+        <g opacity="0.5">
+          <rect x={x-25} y={y+25} width="12" height="16" rx="1" fill="none" stroke={colour} strokeWidth="1"/>
+          <line x1={x-23} y1={y+30} x2={x-16} y2={y+30} stroke={colour} strokeWidth="0.5"/>
+          <line x1={x-23} y1={y+33} x2={x-16} y2={y+33} stroke={colour} strokeWidth="0.5"/>
+          <line x1={x-23} y1={y+36} x2={x-18} y2={y+36} stroke={colour} strokeWidth="0.5"/>
+        </g>
+      )}
+    </g>
+  );
+}
+
+// --- Office Furniture ---
+function OfficeFurniture() {
+  return (
+    <g opacity="0.3">
+      {/* Door frame */}
+      <rect x="15" y="180" width="30" height="70" rx="2" fill="none" stroke="#4a4a6a" strokeWidth="2"/>
+      <circle cx="40" cy="215" r="2" fill="#4a4a6a"/>
+      <text x="30" y="175" fontSize="8" fill="#4a4a6a" textAnchor="middle">DOOR</text>
+
+      {/* Desks */}
+      <rect x="90" y="225" width="60" height="8" rx="2" fill="none" stroke="#4a4a6a" strokeWidth="1.5"/>
+      <text x="120" y="244" fontSize="8" fill="#3a3a5a" textAnchor="middle">DESKS</text>
+
+      {/* Filing Cabinet */}
+      <rect x="330" y="175" width="40" height="50" rx="3" fill="none" stroke="#4a4a6a" strokeWidth="1.5"/>
+      <line x1="335" y1="195" x2="365" y2="195" stroke="#4a4a6a" strokeWidth="0.5"/>
+      <line x1="335" y1="210" x2="365" y2="210" stroke="#4a4a6a" strokeWidth="0.5"/>
+      <text x="350" y="238" fontSize="8" fill="#3a3a5a" textAnchor="middle">FILES</text>
+
+      {/* Terminal screen */}
+      <rect x="555" y="165" width="50" height="35" rx="3" fill="none" stroke="#4a4a6a" strokeWidth="1.5"/>
+      <line x1="560" y1="195" x2="600" y2="200" stroke="#4a4a6a" strokeWidth="1"/>
+      <text x="580" y="213" fontSize="8" fill="#3a3a5a" textAnchor="middle">TERMINAL</text>
+
+      {/* Break room */}
+      <rect x="670" y="300" width="60" height="40" rx="5" fill="none" stroke="#4a4a6a" strokeWidth="1" strokeDasharray="4,2"/>
+      <text x="700" y="352" fontSize="8" fill="#3a3a5a" textAnchor="middle">BREAK</text>
+
+      {/* Meeting circle */}
+      <circle cx="450" cy="290" r="35" fill="none" stroke="#4a4a6a" strokeWidth="1" strokeDasharray="4,2"/>
+      <text x="450" y="336" fontSize="8" fill="#3a3a5a" textAnchor="middle">MEETING</text>
+    </g>
+  );
+}
+
+// --- Grid Floor ---
+function GridFloor() {
+  const lines = [];
+  for (let x = 0; x <= 800; x += 40) {
+    lines.push(<line key={`v${x}`} x1={x} y1="0" x2={x} y2="420" stroke="#1a1a2e" strokeWidth="0.5"/>);
+  }
+  for (let y = 0; y <= 420; y += 40) {
+    lines.push(<line key={`h${y}`} x1="0" y1={y} x2="800" y2={y} stroke="#1a1a2e" strokeWidth="0.5"/>);
+  }
+  return <g>{lines}</g>;
+}
+
+// --- Main Office SVG ---
+function OfficeSVG({ agents, ralphState, ralphSpeech }) {
+  const agentList = Object.values(agents);
+
+  // Spread agents at same position
+  const positionCounts = {};
+
+  return (
+    <div className="office-container">
+      <svg className="office-svg" viewBox="0 0 800 420" preserveAspectRatio="xMidYMid meet">
+        <GridFloor />
+        <OfficeFurniture />
+
+        {/* Ralph Wiggum */}
+        <StickFigure
+          x={RALPH_POS.x} y={RALPH_POS.y}
+          colour="#f87171"
+          name="Ralph"
+          role="Security"
+          activity={ralphState}
+          speech={ralphSpeech}
+          isRalph={true}
+        />
+
+        {/* Agent figures */}
+        {agentList.map((agent, i) => {
+          const activity = agent.currentActivity || 'idle';
+          const pos = POSITIONS[activity] || POSITIONS.idle;
+
+          // Offset for multiple agents at same position
+          const key = `${pos.x}-${pos.y}`;
+          positionCounts[key] = (positionCounts[key] || 0);
+          const offset = positionCounts[key] * 50;
+          positionCounts[key]++;
+
+          const colour = ACCENT_COLOURS[i % ACCENT_COLOURS.length];
+
+          let speech = null;
+          if (agent.paused) speech = 'paused...';
+          else if (agent.killed) speech = 'x_x';
+          else if (activity === 'coding') speech = '*typing*';
+          else if (activity === 'researching') speech = 'hmm...';
+          else if (activity === 'building') speech = '$ make';
+          else if (activity === 'debugging') speech = 'WHY?!';
+          else if (activity === 'planning') speech = 'so...';
+
+          return (
+            <StickFigure
+              key={agent.id}
+              x={pos.x + offset}
+              y={pos.y}
+              colour={colour}
+              name={agent.name}
+              role={agent.role}
+              activity={activity}
+              speech={speech}
+              isRalph={false}
+            />
+          );
+        })}
+
+        {/* "Agent Office" watermark */}
+        <text x="750" y="15" fontSize="10" fill="#1a1a2e" textAnchor="end" fontWeight="700">
+          AGENT OFFICE
+        </text>
+      </svg>
+    </div>
+  );
+}
+
+// --- Session Bar ---
+function SessionBar({ status, ralph }) {
+  const ralphClass = ralph.toLowerCase();
+  return (
+    <div className="session-bar">
+      <div className="stat">
+        <span className="label">Time:</span>
+        <span className="value">{status.elapsedFormatted || '0s'}</span>
+      </div>
+      <div className="stat">
+        <span className="label">Tools:</span>
+        <span className="value">{status.toolCount || 0}</span>
+      </div>
+      <div className="stat">
+        <span className="label">Errors:</span>
+        <span className="value" style={{color: status.errorCount > 0 ? '#f87171' : '#e0e0e0'}}>
+          {status.errorCount || 0}
+        </span>
+      </div>
+      <div className="stat">
+        <span className="label">Agents:</span>
+        <span className="value">{status.activeAgents || 0}/{status.totalAgents || 0}</span>
+      </div>
+      <div className="stat">
+        <span className="label">In:</span>
+        <span className="value">{formatTokens(status.inputTokens)}</span>
+      </div>
+      <div className="stat">
+        <span className="label">Out:</span>
+        <span className="value">{formatTokens(status.outputTokens)}</span>
+      </div>
+      <div className="stat">
+        <span className="label">Cache:</span>
+        <span className="value">{formatTokens(status.cacheTokens)}</span>
+      </div>
+      <div className="stat cost">
+        <span className="label">Cost:</span>
+        <span className="value">${status.estimatedCost?.toFixed(4) || '0.0000'}</span>
+      </div>
+      <div className={`ralph-indicator ${ralphClass}`}>
+        RALPH: {ralph} {ralph === 'BLOCKING' ? '\uD83D\uDD12' : ralph === 'RELEASING' ? '\uD83C\uDF89' : '\uD83D\uDCA4'}
+      </div>
+    </div>
+  );
+}
+
+function formatTokens(n) {
+  if (!n) return '0';
+  if (n > 1000000) return (n/1000000).toFixed(1) + 'M';
+  if (n > 1000) return (n/1000).toFixed(1) + 'K';
+  return String(n);
+}
+
+// --- Agent Cards ---
+function AgentCards({ agents, onPause, onResume, onKill, onReassign }) {
+  const agentList = Object.values(agents);
+
+  return (
+    <div className="agent-cards">
+      {agentList.map((agent, i) => (
+        <div className="agent-card" key={agent.id}>
+          <div className="agent-header">
+            <div className={`agent-dot ${agent.status}`}/>
+            <span className="agent-name" style={{color: ACCENT_COLOURS[i % ACCENT_COLOURS.length]}}>
+              {agent.name}
+            </span>
+            <span className="agent-role">{agent.role}</span>
+          </div>
+          <div className="agent-activity">
+            {agent.currentActivity || 'idle'}
+            {agent.currentTool ? ` (${agent.currentTool})` : ''}
+          </div>
+          <div className="agent-controls">
+            {agent.paused ? (
+              <button onClick={() => onResume(agent.id)}>Resume</button>
+            ) : (
+              <button onClick={() => onPause(agent.id)}>Pause</button>
+            )}
+            <button className="kill" onClick={() => {
+              if (confirm(`Kill agent ${agent.name}?`)) onKill(agent.id);
+            }}>Kill</button>
+            <button onClick={() => {
+              const msg = prompt(`Reassign ${agent.name} to:`);
+              if (msg) onReassign(agent.id, msg);
+            }}>Reassign</button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// --- Spawn Card ---
+function SpawnCard({ onSpawn }) {
+  const [desc, setDesc] = useState('');
+  return (
+    <div className="spawn-card">
+      <div style={{fontWeight: 600, fontSize: 13, color: '#4ade80'}}>+ Spawn Agent</div>
+      <input
+        placeholder="Task description..."
+        value={desc}
+        onChange={e => setDesc(e.target.value)}
+        onKeyDown={e => { if (e.key === 'Enter' && desc.trim()) { onSpawn(desc); setDesc(''); }}}
+      />
+      <button onClick={() => { if (desc.trim()) { onSpawn(desc); setDesc(''); }}}>
+        Spawn
+      </button>
+    </div>
+  );
+}
+
+// --- Skills Panel ---
+function SkillsPanel({ skills, activeSkills, onSuggest }) {
+  return (
+    <details className="panel">
+      <summary>Skills ({skills.length})</summary>
+      <div className="panel-body">
+        <div className="skill-cards">
+          {skills.map((skill, i) => (
+            <div className="skill-card" key={i}>
+              <div className={activeSkills.has(skill.name) ? 'active-dot' : 'inactive-dot'}/>
+              <div>
+                <div style={{fontWeight: 600}}>{skill.name}</div>
+                {skill.description && <div style={{color: '#6b7c8d', fontSize: 10}}>{skill.description}</div>}
+              </div>
+              <button onClick={() => onSuggest(skill.name)}>Suggest</button>
+            </div>
+          ))}
+          {skills.length === 0 && <div style={{color: '#4a4a6a', fontSize: 12}}>No skills discovered</div>}
+        </div>
+      </div>
+    </details>
+  );
+}
+
+// --- Hooks Panel ---
+function HooksPanel({ hooks, fireCounts }) {
+  return (
+    <details className="panel">
+      <summary>Hooks ({hooks.length})</summary>
+      <div className="panel-body hook-list">
+        {hooks.map((hook, i) => (
+          <div className="hook-row" key={i}>
+            <span className="event">{hook.event}</span>
+            <span className="matcher">{hook.matcher || '—'}</span>
+            <span className={hook.type === 'sync' ? 'sync-badge' : 'async-badge'}>
+              {hook.type === 'sync' ? 'sync' : 'async'}
+            </span>
+            <span className="fire-count">{fireCounts[hook.event] || 0}x</span>
+          </div>
+        ))}
+        {hooks.length === 0 && <div style={{color: '#4a4a6a', fontSize: 12}}>No hooks registered</div>}
+      </div>
+    </details>
+  );
+}
+
+// --- History Panel ---
+function HistoryPanel({ onSelectSession }) {
+  const [sessions, setSessions] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+
+  const loadSessions = useCallback(async () => {
+    try {
+      const res = await fetch('/history/sessions');
+      const data = await res.json();
+      setSessions(data);
+      setLoaded(true);
+    } catch (e) { console.error('Failed to load sessions', e); }
+  }, []);
+
+  return (
+    <details className="panel" onToggle={e => { if (e.target.open && !loaded) loadSessions(); }}>
+      <summary>History</summary>
+      <div className="panel-body">
+        <div className="history-list">
+          {sessions.map(s => (
+            <div className="history-item" key={s.sessionId} onClick={() => onSelectSession(s)}>
+              <span className="date">{new Date(s.date).toLocaleDateString()}</span>
+              <span className="project">{s.project}</span>
+              <span className="msgs">{s.messageCount} msgs</span>
+              <span className="cost">${s.estimatedCost.toFixed(4)}</span>
+            </div>
+          ))}
+          {loaded && sessions.length === 0 && (
+            <div style={{color: '#4a4a6a', fontSize: 12}}>No session history found</div>
+          )}
+        </div>
+      </div>
+    </details>
+  );
+}
+
+// --- Replay Panel ---
+function ReplayPanel({ session, onClose }) {
+  const [events, setEvents] = useState([]);
+  const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [position, setPosition] = useState(0);
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    if (!session) return;
+    fetch(`/history/${session.sessionId}/replay`)
+      .then(r => r.json())
+      .then(setEvents)
+      .catch(console.error);
+  }, [session]);
+
+  useEffect(() => {
+    if (!playing) { clearInterval(timerRef.current); return; }
+    timerRef.current = setInterval(() => {
+      setPosition(p => {
+        if (p >= events.length - 1) { setPlaying(false); return p; }
+        return p + 1;
+      });
+    }, 1000 / speed);
+    return () => clearInterval(timerRef.current);
+  }, [playing, speed, events.length]);
+
+  if (!session) return null;
+
+  const currentEvent = events[position];
+
+  return (
+    <div style={{background: '#12121f', border: '1px solid #2a2a4a', borderRadius: 8, padding: 12, marginBottom: 12}}>
+      <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8}}>
+        <span style={{fontWeight: 700, fontSize: 13}}>
+          Replay: {session.project} ({events.length} events)
+        </span>
+        <button onClick={onClose} style={{
+          background: 'none', border: 'none', color: '#6b7c8d', cursor: 'pointer', fontSize: 14
+        }}>Close</button>
+      </div>
+      <div className="replay-bar">
+        <button onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
+        {[1,2,5,10].map(s => (
+          <button key={s} className={speed === s ? 'active' : ''} onClick={() => setSpeed(s)}>
+            {s}x
+          </button>
+        ))}
+        <input type="range" min="0" max={Math.max(events.length - 1, 0)} value={position}
+          onChange={e => setPosition(Number(e.target.value))}/>
+        <span style={{fontSize: 11, color: '#6b7c8d', minWidth: 80}}>
+          {position + 1}/{events.length}
+        </span>
+      </div>
+      {currentEvent && (
+        <div style={{fontSize: 11, color: '#a0a0c0'}}>
+          {currentEvent.tool || currentEvent.type} — {JSON.stringify(currentEvent.input || '').slice(0, 80)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// --- Activity Log ---
+function ActivityLog({ log }) {
+  const logRef = useRef(null);
+  useEffect(() => {
+    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [log.length]);
+
+  return (
+    <div className="activity-log" ref={logRef}>
+      {log.map((entry, i) => (
+        <div className="log-line" key={i}>
+          <span className="ts">{entry.time} </span>
+          <span className="agent-label" style={{color: entry.colour}}>{entry.agent} </span>
+          <span className="desc">{entry.desc}</span>
+        </div>
+      ))}
+      {log.length === 0 && (
+        <div style={{color: '#3a3a5a'}}>Waiting for events...</div>
+      )}
+    </div>
+  );
+}
+
+// --- Main App ---
+function App() {
+  const [connected, setConnected] = useState(false);
+  const [agents, setAgents] = useState({});
+  const [ralphState, setRalphState] = useState('IDLE');
+  const [ralphSpeech, setRalphSpeech] = useState('quiet day...');
+  const [status, setStatus] = useState({});
+  const [log, setLog] = useState([]);
+  const [skills, setSkills] = useState([]);
+  const [activeSkills, setActiveSkills] = useState(new Set());
+  const [hooks, setHooks] = useState([]);
+  const [fireCounts, setFireCounts] = useState({});
+  const [replaySession, setReplaySession] = useState(null);
+  const wsRef = useRef(null);
+  const reconnectRef = useRef(null);
+
+  // WebSocket connection
+  const connect = useCallback(() => {
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const ws = new WebSocket(`${protocol}//${location.host}`);
+
+    ws.onopen = () => {
+      setConnected(true);
+      if (reconnectRef.current) clearTimeout(reconnectRef.current);
+    };
+
+    ws.onclose = () => {
+      setConnected(false);
+      reconnectRef.current = setTimeout(connect, 2000);
+    };
+
+    ws.onerror = () => {
+      ws.close();
+    };
+
+    ws.onmessage = (evt) => {
+      try {
+        const msg = JSON.parse(evt.data);
+        handleMessage(msg);
+      } catch (e) { /* ignore */ }
+    };
+
+    wsRef.current = ws;
+  }, []);
+
+  const handleMessage = useCallback((msg) => {
+    if (msg.type === 'catchup') {
+      setAgents(msg.agents || {});
+      setRalphState(msg.ralph || 'IDLE');
+      setSkills(msg.skills || []);
+      setHooks(msg.hooks || []);
+      setStatus(msg.status || {});
+
+      // Replay catchup events into log
+      const catchupLog = (msg.events || []).map(e => eventToLog(e));
+      setLog(prev => [...prev, ...catchupLog].slice(-200));
+      return;
+    }
+
+    if (msg.type === 'ralph') {
+      setRalphState(msg.state);
+      const speeches = RALPH_SPEECHES[msg.state] || RALPH_SPEECHES.IDLE;
+      setRalphSpeech(speeches[Math.floor(Math.random() * speeches.length)]);
+      return;
+    }
+
+    if (msg.type === 'event') {
+      const event = msg.data;
+
+      // Update agents
+      setAgents(prev => {
+        const id = event.session_id || 'lead';
+        const existing = prev[id] || {
+          id, name: id === 'lead' ? 'Lead' : `Agent-${id.slice(0,6)}`,
+          role: 'general', status: 'active', paused: false, killed: false
+        };
+
+        let activity = existing.currentActivity;
+        const tool = event.tool_name || '';
+        if (['Write','Edit','NotebookEdit'].includes(tool)) activity = 'coding';
+        else if (['Read','Grep','Glob'].includes(tool)) activity = 'researching';
+        else if (tool === 'Bash') activity = 'building';
+        else if (tool === 'Agent') activity = 'delegating';
+        else if (event.event === 'PostToolUseFailure') activity = 'debugging';
+        else if (event.event === 'UserPromptSubmit') activity = 'planning';
+
+        if (event.event === 'SubagentStop') {
+          return { ...prev, [id]: { ...existing, status: 'departed', currentActivity: activity } };
+        }
+
+        return {
+          ...prev,
+          [id]: { ...existing, currentActivity: activity, currentTool: tool, lastSeen: Date.now() }
+        };
+      });
+
+      // Update fire counts
+      if (event.event) {
+        setFireCounts(prev => ({ ...prev, [event.event]: (prev[event.event] || 0) + 1 }));
+      }
+
+      // Detect skill activation (Read on SKILL.md)
+      if (event.tool_name === 'Read' && event.raw?.tool_input?.file_path?.includes('SKILL.md')) {
+        const match = event.raw.tool_input.file_path.match(/skills\/([^/]+)\//);
+        if (match) {
+          setActiveSkills(prev => new Set([...prev, match[1]]));
+        }
+      }
+
+      // Add to log
+      setLog(prev => [...prev, eventToLog(event)].slice(-200));
+
+      // Update status periodically
+      fetch('/status').then(r => r.json()).then(setStatus).catch(() => {});
+      return;
+    }
+
+    if (msg.type === 'agent_control') {
+      setAgents(prev => {
+        const id = msg.agentId;
+        if (!prev[id]) return prev;
+        const updated = { ...prev[id] };
+        if (msg.action === 'paused') updated.paused = true;
+        if (msg.action === 'resumed') updated.paused = false;
+        if (msg.action === 'killed') { updated.killed = true; updated.status = 'killed'; }
+        return { ...prev, [id]: updated };
+      });
+    }
+  }, []);
+
+  function eventToLog(event) {
+    const time = new Date(event.receivedAt || Date.now()).toLocaleTimeString();
+    const agentId = event.session_id || 'system';
+    const agentName = agentId === 'lead' ? 'Lead' : agentId.slice(0, 8);
+    const idx = [...(new Set([...Object.keys(agents), agentId]))].indexOf(agentId);
+    const colour = ACCENT_COLOURS[Math.abs(idx) % ACCENT_COLOURS.length];
+
+    let desc = event.event || 'unknown';
+    if (event.tool_name) desc += ` ${event.tool_name}`;
+    if (event.raw?.tool_input?.command) desc += `: ${event.raw.tool_input.command.slice(0, 60)}`;
+    else if (event.raw?.tool_input?.file_path) desc += `: ${event.raw.tool_input.file_path.split(/[\\/]/).pop()}`;
+    else if (event.raw?.tool_input?.pattern) desc += `: ${event.raw.tool_input.pattern}`;
+
+    return { time, agent: agentName, colour, desc };
+  }
+
+  // Idle detection — mark agents idle after 5s
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setAgents(prev => {
+        let changed = false;
+        const updated = { ...prev };
+        for (const [id, agent] of Object.entries(updated)) {
+          if (agent.status === 'active' && agent.currentActivity !== 'idle' &&
+              Date.now() - agent.lastSeen > 5000) {
+            updated[id] = { ...agent, currentActivity: 'idle' };
+            changed = true;
+          }
+        }
+        return changed ? updated : prev;
+      });
+    }, 2000);
+    return () => clearInterval(interval);
+  }, []);
+
+  useEffect(() => { connect(); return () => { if (wsRef.current) wsRef.current.close(); }; }, [connect]);
+
+  // API calls for agent management
+  const pauseAgent = (id) => fetch(`/agent/${id}/pause`, { method: 'POST' });
+  const resumeAgent = (id) => fetch(`/agent/${id}/resume`, { method: 'POST' });
+  const killAgent = (id) => fetch(`/agent/${id}/kill`, { method: 'POST' });
+  const reassignAgent = (id, message) => fetch(`/agent/${id}/reassign`, {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({message})
+  });
+  const spawnAgent = (description) => fetch('/agent/spawn', {
+    method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({description})
+  });
+  const suggestSkill = (name) => {
+    const leadId = Object.keys(agents)[0] || 'lead';
+    fetch(`/agent/${leadId}/reassign`, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({message: `Consider using the "${name}" skill for the current task`})
+    });
+  };
+
+  // Default hooks from our plugin
+  const defaultHooks = [
+    { event: 'SessionStart', matcher: null, type: 'sync' },
+    { event: 'PreToolUse', matcher: '*', type: 'sync' },
+    { event: 'PostToolUse', matcher: '*', type: 'async' },
+    { event: 'PostToolUseFailure', matcher: '*', type: 'async' },
+    { event: 'Stop', matcher: null, type: 'async' },
+    { event: 'SubagentStop', matcher: null, type: 'async' },
+    { event: 'UserPromptSubmit', matcher: null, type: 'async' },
+    { event: 'PreCompact', matcher: null, type: 'async' },
+    { event: 'SessionEnd', matcher: null, type: 'async' },
+  ];
+  const displayHooks = hooks.length > 0 ? hooks : defaultHooks;
+
+  return (
+    <div className="app">
+      {!connected && (
+        <div className="reconnect-overlay">
+          <div className="spinner"/>
+          <div style={{color: '#6b7c8d'}}>Connecting to Agent Office...</div>
+        </div>
+      )}
+
+      <header className="header">
+        <h1>Agent <span>Office</span></h1>
+        <div className={`status-pill ${ralphState.toLowerCase()}`}>
+          {connected ? 'Connected' : 'Disconnected'}
+        </div>
+      </header>
+
+      <SessionBar status={status} ralph={ralphState} />
+
+      <OfficeSVG agents={agents} ralphState={ralphState} ralphSpeech={ralphSpeech} />
+
+      <div className="panels">
+        {replaySession && (
+          <ReplayPanel session={replaySession} onClose={() => setReplaySession(null)} />
+        )}
+
+        <AgentCards
+          agents={agents}
+          onPause={pauseAgent}
+          onResume={resumeAgent}
+          onKill={killAgent}
+          onReassign={reassignAgent}
+        />
+
+        <SpawnCard onSpawn={spawnAgent} />
+
+        <SkillsPanel skills={skills} activeSkills={activeSkills} onSuggest={suggestSkill} />
+        <HooksPanel hooks={displayHooks} fireCounts={fireCounts} />
+        <HistoryPanel onSelectSession={setReplaySession} />
+
+        <ActivityLog log={log} />
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
